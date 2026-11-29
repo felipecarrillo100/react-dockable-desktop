@@ -10,6 +10,54 @@ replacement and the version that removes the old API.
 
 ## [Unreleased]
 
+## [7.13.0] — 2026-11-29
+
+A context menu opened from a position, with no event, opens in the window its panel is in. A map,
+a chart or a 3D view reports only a position to its own context-menu hook, so that is the call
+their panels make; in a pop-out window the menu showed in the main window. One optional addition
+to the API; nothing to change in an application.
+
+### Fixed
+
+- **A menu opened with only `x`/`y` from a panel in a pop-out window opens in that window.**
+  `useContextMenu()` in a panel, or in a managed widget, now opens such a menu in the window the
+  panel is in. The window is read when the menu is shown, so a function kept for the panel's whole
+  life (a map's `onShowContextMenu`) follows the panel into its own window and back. It showed in
+  the main window, at the pop-out's coordinates. A menu opened with an `event` was already right.
+  Reported by MapEvolution.
+
+### Changed
+
+- **A menu opened with only `x`/`y` by code that is not in a panel opens in the window the user
+  is in:** `workspace.showContextMenu()`, `showContextMenu()` from `useWorkspace()`, and
+  `useContextMenu()` outside a panel. That is the rule toasts follow since 7.12.0: a pop-out
+  window that has focus, else the main window. It was always the main window. Without pop-out
+  windows nothing changes.
+
+### Added
+
+- **`ShowContextMenuOptions.document`** (optional): the document to open the menu in, a pop-out
+  window's or the page's. It wins over the event's target, and is ignored once its window has
+  closed. Seldom needed: the rules above choose the window.
+- **A custom `ContextMenuAdapter` always receives `document`** in `show()`, already chosen by the
+  rules above. Portal the menu into its `<body>`; a menu opened with only `x`/`y` has no event to
+  read a document from. An adapter that reads `event.target.ownerDocument` keeps working for menus
+  opened with an event.
+
+### Docs
+
+- **Context Menus:** the map example uses `useContextMenu()`; which window a menu opens in, as one
+  ordered rule; the adapter uses `document`. **Pop-out Windows:** a menu from a position, and
+  testing one with Playwright.
+
+### Tests
+
+- Unit (`PopOutMenuDocument`): a menu from a position opens in the panel's window, through a
+  function kept since the panel mounted, out and back; a managed widget's content, in its own
+  window; the window the user is in for the workspace's call; `document` wins and is ignored once
+  closed; an adapter receives it; unchanged without pop-outs.
+- Browser: the same, in a real pop-out window, with the menu at the click.
+
 ## [7.12.2] — 2026-11-22
 
 A fix to the title icon of pop-out and floating windows. No API change.
@@ -1667,7 +1715,8 @@ All of the above is additive and backward-compatible: every new field is optiona
 
 ---
 
-[Unreleased]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.12.2...HEAD
+[Unreleased]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.13.0...HEAD
+[7.13.0]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.12.2...v7.13.0
 [7.12.2]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.12.1...v7.12.2
 [7.12.1]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.12.0...v7.12.1
 [7.12.0]: https://github.com/felipecarrillo100/react-dockable-desktop/compare/v7.11.0...v7.12.0

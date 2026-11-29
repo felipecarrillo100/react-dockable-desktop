@@ -38,7 +38,9 @@
  *                   titleMenu item icons are Emotion-styled boxes ([data-emo-icon], 16 x 16, rgb(200, 30, 40))
  *   poico=1         (with po=1, not emo=1) `popper`'s icon, and the `wo` widget's, takes its size from its box: an inline-block span
  *                   with width/height auto around an <svg> with only a viewBox ([data-po-icon])
- *   (po=1: #po-menu in `pp` opens a context menu from there; #po-toast raises a toast "from pp")
+ *   (po=1: #po-menu in `pp` opens a context menu from there; #po-toast raises a toast "from pp";
+ *   #po-menu-xy opens one from a position only, with no event, through the function `pp` got from
+ *   useContextMenu() when it mounted: what a map's own context-menu hook does, 7.13.0)
  *   (po=1 with ov=1&wo=1: the `wo` widget has canPopOut, and the header's #wo-po-btn pops it out)
  *   po2=1           (with po=1) a second `popper` panel `pq`, a tab in p1's group; #po-btn-q pops it out;
  *                   inside `pp`, #po-pop-q pops `pq` out (a click in pp's window, once pp is out: 7.12.1),
@@ -250,6 +252,8 @@ function PopPanel() {
     const w = window as unknown as { __poMounts?: number };
     w.__poMounts = (w.__poMounts ?? 0) + 1;
   }, []);
+  // As a map keeps it in its own context-menu hook: once, for the panel's whole life.
+  const menuHook = React.useRef(showMenu);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -269,6 +273,9 @@ function PopPanel() {
         <button id="po-menu" onClick={(e) => { e.stopPropagation(); showMenu({ event: e, items: [
           { label: 'Emo item', icon: EMO ? <EmoIcon name="menu" /> : undefined, action: () => {} },
         ] }); }}>menu</button>
+        <button id="po-menu-xy" onClick={(e) => { e.stopPropagation(); menuHook.current({ x: e.clientX, y: e.clientY, items: [
+          { label: 'From a position', action: () => {} },
+        ] }); }}>menu xy</button>
         {id === 'pp' && q.get('po2') === '1' && <button id="po-pop-q" onClick={() => {
           (window as unknown as { __poqResult: unknown }).__poqResult = actions.popOutPanel('pq');
         }}>pop q</button>}

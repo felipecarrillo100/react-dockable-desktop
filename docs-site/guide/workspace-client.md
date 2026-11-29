@@ -185,7 +185,7 @@ workspace.registerStateProvider(id, () => props)                     // what use
 workspace.unregisterStateProvider(id)
 workspace.updateSplitSizes(path, sizes)                              // set a split's ratios
 workspace.updateFloatingPosition(id, { x?, y?, width?, height?, anchor? })
-workspace.showContextMenu({ x, y, items, event?, dir? })             // the shared menu, opened from code
+workspace.showContextMenu({ x, y, items, event?, dir?, document? })             // the shared menu, opened from code
 ```
 
 ### Layout serialization

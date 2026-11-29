@@ -63,14 +63,14 @@ For panels hosting WebGL canvases or other native surfaces where the browser's `
 
 ## Imperative trigger — `showContextMenu`
 
-Panels that host WebGL canvases (maps, 3D viewers, game views) cannot use `usePanelContextMenu` for a canvas-level right-click because the browser's `contextmenu` event fires on the wrapping `<div>`, not in a meaningful position relative to the canvas content. Instead, call `showContextMenu()` from `useWorkspace()` to open the shared workspace menu from any panel:
+Panels that host WebGL canvases (maps, 3D viewers, game views) cannot use `usePanelContextMenu` for a canvas-level right-click because the browser's `contextmenu` event fires on the wrapping `<div>`, not in a meaningful position relative to the canvas content. Instead, open the shared workspace menu from a position, with `useContextMenu()` in the panel:
 
 ```tsx
-import { useWorkspace, type ContextMenuItem } from 'react-dockable-desktop';
+import { useContextMenu, type ContextMenuItem } from 'react-dockable-desktop';
 
 function MapPanel() {
   const mapRef = useRef(null);
-  const { showContextMenu } = useWorkspace();
+  const showContextMenu = useContextMenu();
 
   useEffect(() => {
     const map = createMap(mapRef.current);
@@ -95,9 +95,17 @@ function MapPanel() {
 
 `showContextMenu` delegates to whichever context menu is provided above it — by default the one `<DockableDesktopProvider>` sets up automatically. This means a single menu instance is shared across the entire workspace, regardless of how many map panels are open.
 
-> **Which hook?** Use `useContextMenu()` when the context menu is the only thing you need. Use `useWorkspace()` when you are already calling it in the same component for panel management (`openPanel`, `focusPanel`, etc.).
+> **Which one?** In a panel, use `useContextMenu()`: it knows the panel's window (see below). `showContextMenu()` from `useWorkspace()` and `workspace.showContextMenu()` are the same menu for code that is not in a panel.
 >
-> **Pop-out windows.** The menu is rendered into the `<body>` of the document it was opened from (the event's target), so a menu opened inside a [pop-out window](./popout-windows) shows in that window, inside the provider's `popoutWrapper`. Esc closes the menu of the window it was pressed in.
+> **Pop-out windows.** The menu is rendered into the `<body>` of one document, so a menu opened inside a [pop-out window](./popout-windows) shows in that window, inside the provider's `popoutWrapper`. Esc closes the menu of the window it was pressed in. Which document, first match:
+>
+> 1. `document`, when you pass it (7.13.0) and its window is still open. It wins over the `event`: a caller that names a document means it. Seldom needed.
+> 2. The `event`'s target's document, when you pass an `event`.
+> 3. With only `x`/`y`, from `useContextMenu()` in a panel or in a managed widget: the window that panel is in (7.13.0). It is read when the menu is shown, so a function you keep for the panel's whole life, as in the map example above, follows the panel into its own window and back. `x`/`y` are client coordinates of that window, which is what a map or a chart in the panel reports.
+> 4. With only `x`/`y`, from anywhere else (`workspace.showContextMenu()`): the window the user is in (7.13.0), the rule [toasts](./toast) follow.
+> 5. The main window.
+>
+> Before 7.13.0 a menu opened with only `x`/`y` always showed in the main window.
 >
 > **Direction.** The menu is rendered into `<body>`, so it takes its direction from where it was opened: the event's target when you pass `event`. `workspace.showContextMenu()` also passes the workspace's own direction, which a menu opened with only `x`/`y` then uses. `useContextMenu()` passes nothing extra, so a menu it opens with only `x`/`y` follows `<html dir>` — pass `dir: 'rtl'` (or an `event`) for an RTL workspace inside an LTR page.
 
@@ -186,8 +194,9 @@ type MenuProps = Omit<RddContextMenuProps, 'adapter' | 'children'>;
 
 const MyMenu = forwardRef<ContextMenuHandle, MenuProps>((props, ref) => {
   useImperativeHandle(ref, () => ({
-    show({ event, x, y, items, dir, initialFocus }) {
-      // render your own menu here; since it's portaled, give it a direction:
+    show({ event, x, y, items, dir, initialFocus, document: menuDocument }) {
+      // render your own menu here, portaled into menuDocument.body (7.13.0: the window to
+      // open in, always given); since it's portaled, give it a direction:
       // the event target's when there is an event, else dir, else the page's.
       // initialFocus is 'first-item' when the menu was opened from the keyboard.
     },
@@ -204,7 +213,7 @@ const myAdapter: ContextMenuAdapter = { Component: MyMenu };
 <RddContextMenu adapter={myAdapter}>...</RddContextMenu>
 ```
 
-The adapter receives `items: ContextMenuItem[]` via `show()` and is responsible for rendering them. It also receives `dir` when the caller knows the direction (a workspace always passes its own): use the event target's direction when there is an event, else `dir`, because a menu portaled to `<body>` can't inherit the workspace's direction. With [pop-out windows](./popout-windows), portal into the event target's own document (`event.target.ownerDocument.body`), so a menu opened in a pop-out shows there. The built-in menu is used when no adapter is provided.
+The adapter receives `items: ContextMenuItem[]` via `show()` and is responsible for rendering them. It also receives `dir` when the caller knows the direction (a workspace always passes its own): use the event target's direction when there is an event, else `dir`, because a menu portaled to `<body>` can't inherit the workspace's direction. With [pop-out windows](./popout-windows), portal into `document.body` of the `document` it receives (7.13.0): the library has already chosen the window, by the rule above, also for a menu opened with only `x`/`y`, which has no event to read a document from. (Before 7.13.0 an adapter used `event.target.ownerDocument.body`; that still works for a menu opened with an event.) The built-in menu is used when no adapter is provided.
 
 ## Item type reference
 
@@ -321,7 +330,7 @@ The component renders via `createPortal` to `document.body` at `position: fixed`
 
 | Method | Description |
 |--------|-------------|
-| `show({ event?, x?, y?, items, dir?, initialFocus? })` | Open the menu at the event's cursor position (or explicit `x`/`y`). Its direction is the event target's when there is an `event`, else `dir` when given, else the page's. `initialFocus`: `'menu'` (default; the menu itself is focused, nothing highlighted) or `'first-item'`; a keyboard `contextmenu` event defaults to `'first-item'`. |
+| `show({ event?, x?, y?, items, dir?, initialFocus?, document? })` | Open the menu at the event's cursor position (or explicit `x`/`y`). `document` (7.13.0): the document to open in, for [pop-out windows](./popout-windows); left out, the event target's, else the window the user is in. Its direction is the event target's when there is an `event`, else `dir` when given, else the page's. `initialFocus`: `'menu'` (default; the menu itself is focused, nothing highlighted) or `'first-item'`; a keyboard `contextmenu` event defaults to `'first-item'`. |
 
 ### `RddContextMenuProps`
 

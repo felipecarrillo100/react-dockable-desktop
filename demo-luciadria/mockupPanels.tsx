@@ -3,6 +3,7 @@ import {
   type ContextMenuItem,
   usePanelEvents,
   useWorkspace,
+  useContextMenu,
   usePanelSize
 } from '../src/index';
 import { workspace } from './workspace';
@@ -259,6 +260,8 @@ export const LuciadMapPanel: React.FC<{ panelId: string }> = ({ panelId }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<RIAMap | null>(null);
   const ws = useWorkspace();
+  // In a panel, useContextMenu(): a menu opened from a position shows in the panel's window (7.13.0).
+  const showContextMenu = useContextMenu();
 
   // TODO(rdd-7): review — these subscriptions used to be created inside the map-creation effect
   // (only after the map was created); they are now registered at the top level. Both handlers
@@ -300,7 +303,7 @@ export const LuciadMapPanel: React.FC<{ panelId: string }> = ({ panelId }) => {
               ? { separator: true as const }
               : { label: item.label, action: item.action }
           );
-          ws.showContextMenu({ x: position[0], y: position[1], items });
+          showContextMenu({ x: position[0], y: position[1], items });
         };
       }
 
@@ -335,7 +338,7 @@ export const LuciadMapPanel: React.FC<{ panelId: string }> = ({ panelId }) => {
     } catch (e) {
       console.error("Failed to initialize LuciadRIA Map in EPSG:4978:", e);
     }
-  }, [panelId, ws]);
+  }, [panelId, ws, showContextMenu]);
 
   return (
     <div className="position-relative" style={{ overflow: 'hidden', width: '100%', height: "100%", backgroundColor: "orange" }}>
@@ -351,6 +354,8 @@ export const MainMap: React.FC<{ panelId: string }> = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<RIAMap | null>(null);
   const ws = useWorkspace();
+  // In a panel, useContextMenu(): a menu opened from a position shows in the panel's window (7.13.0).
+  const showContextMenu = useContextMenu();
   const panelSize = usePanelSize();
 
   useEffect(() => {
@@ -370,7 +375,7 @@ export const MainMap: React.FC<{ panelId: string }> = () => {
             ? { separator: true as const }
             : { label: item.label, action: item.action }
         );
-        ws.showContextMenu({ x: position[0], y: position[1], items });
+        showContextMenu({ x: position[0], y: position[1], items });
       };
 
       addMapLayers(map, (layer) => {
@@ -404,7 +409,7 @@ export const MainMap: React.FC<{ panelId: string }> = () => {
     } catch (e) {
       console.error("Failed to initialize MainMap in EPSG:4978:", e);
     }
-  }, [ws]);
+  }, [ws, showContextMenu]);
 
   useEffect(() => {
     if (panelSize) mapRef.current?.resize();
