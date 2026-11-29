@@ -293,7 +293,10 @@ function Chart() {
   default, so they would open in the main window. Give them a container in the panel's document:
   with MUI, `container={usePanelWindow().document.body}` (or `slotProps.popper.container`).
   The library's own context menus and the toolbar flyout already open in the window they were
-  opened from.
+  opened from. That holds for a menu you open from a position too (7.13.0): `useContextMenu()`
+  called with only `x`/`y`, as a map's or a chart's own menu hook does, opens the menu in the
+  panel's window, with nothing for you to pass. See
+  [Context Menus](./context-menus#imperative-trigger-—-showcontextmenu) for the whole rule.
 
 `usePanel().isPoppedOut` says whether the panel is in its own window. `isFloating` is also true then:
 the panel is a floating panel whose window the workspace doesn't draw.
@@ -475,6 +478,10 @@ await expect(popup.locator('.rdd-toast')).toHaveCount(0);
 ```
 
 Without the stub, a toast raised while the pop-out is open shows in the pop-out.
+
+The same goes for a context menu opened with only `x`/`y` by code that is not in a panel
+(`workspace.showContextMenu()`, 7.13.0): it opens in the window the user is in. A menu opened with
+an event, or from `useContextMenu()` in a panel, doesn't depend on focus and needs no stub.
 
 ### Which window is in front
 

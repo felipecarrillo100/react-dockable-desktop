@@ -1284,6 +1284,7 @@ export interface SerializedLayout {
 // @public (undocumented)
 export interface ShowContextMenuOptions {
     dir?: 'ltr' | 'rtl';
+    document?: Document;
     // (undocumented)
     event?: React$1.MouseEvent | React$1.TouchEvent | MouseEvent | TouchEvent;
     initialFocus?: 'menu' | 'first-item';

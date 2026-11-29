@@ -518,6 +518,55 @@ const buttonLook = (p: Page, sel: string) => p.evaluate((s) => {
   return { w: Math.round(r.width), h: Math.round(r.height), bg: c.backgroundColor, border: c.borderTopColor, color: c.color, radius: c.borderTopLeftRadius };
 }, sel);
 
+describe('a context menu opened from a position, with no event (7.13.0)', () => {
+  /** Where the menu is in `p`, against the button that opened it; null when it isn't there. */
+  const menuBy = (p: Page) => p.evaluate(() => {
+    const menu = document.querySelector('.rdd-context-menu');
+    const btn = document.getElementById('po-menu-xy');
+    if (!menu || !btn) return null;
+    const m = menu.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    return {
+      label: menu.querySelector('.rdd-context-menu__label')?.textContent,
+      // Opened at the click, the button's centre: its corner is inside the button.
+      atButton: m.left >= b.left && m.left <= b.right && m.top >= b.top && m.top <= b.bottom,
+      focused: menu.contains(document.activeElement),
+    };
+  });
+  const shown = { label: 'From a position', atButton: true, focused: true };
+
+  it("opens in the panel's window: the page, the pop-out once the panel is out, the page again once it is back", async () => {
+    const { page, errors, close } = await openHarness(PO);
+    await page.click('[data-tab-id="pp"]');
+    await page.click('#po-menu-xy');
+    await page.waitForSelector('.rdd-context-menu');
+    expect(await menuBy(page)).toEqual(shown);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.rdd-context-menu', { state: 'detached' });
+
+    // The panel's own function, kept since it mounted, with the pop-out's client coordinates.
+    const popup = await popOutByClick(page);
+    popup.setDefaultTimeout(5000);
+    // Playwright reports hasFocus() true in every page: with the pop-out's stubbed false, only the
+    // panel's own window can put the menu there, not "the window the user is in".
+    await popup.evaluate(() => { document.hasFocus = () => false; });
+    await popup.click('#po-menu-xy');
+    await popup.waitForSelector('.rdd-context-menu');
+    expect(await page.$('.rdd-context-menu')).toBeNull();
+    expect(await menuBy(popup)).toEqual(shown);
+    await popup.click('.rdd-context-menu__item:has-text("From a position")');
+    await popup.waitForSelector('.rdd-context-menu', { state: 'detached' });
+
+    await Promise.all([popup.waitForEvent('close'), popup.click('.rdd-popout-frame__return')]);
+    await settle(page, 300);
+    await page.click('#po-menu-xy');
+    await page.waitForSelector('.rdd-context-menu');
+    expect(await menuBy(page)).toEqual(shown);
+    await close();
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("the frame's return button", () => {
   for (const [skin, scheme] of [['', 'dark'], ['', 'light'], ['nord', 'dark'], ['nord', 'light']] as const) {
     it(`looks like a floating window's title-bar button (${skin || 'default skin'}, ${scheme}); its label is the tooltip and the name`, async () => {

@@ -8,10 +8,12 @@ import React, {
   useContext,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { PopoutWrapperContext } from './workspace/panelWindow';
+import { PanelWindowContext, PopoutWrapperContext } from './workspace/panelWindow';
 import { useEscapeLayer } from '../utils/escapeStack';
 import { isComputedRtl } from '../utils/rtl';
 import { docOf, isElement, isHTMLElement, isNode, winOf } from '../utils/domContext';
+import { focusedDocument, isRegistered } from '../utils/documentRegistry';
+import { useLatestRef } from '../utils/useLatestRef';
 import { enabledItems, moveMenuFocus } from '../utils/menuKeyboard';
 import type { ContextMenuLabel, MessageFormatter, MenuItemAction } from './contextMenuTypes';
 
@@ -59,6 +61,14 @@ export interface ShowContextMenuOptions {
   y?: number;
   items: ContextMenuItem[];
   /**
+   * The document the menu opens in (7.13.0): a pop-out window's, or the page's. Seldom needed.
+   * Left out, it is the `event`'s target's; with no event, the window of the panel that called
+   * `useContextMenu()`, else the window the user is in. Ignored when its window has closed.
+   * A custom `ContextMenuAdapter` always receives it, already chosen: portal the menu into its
+   * `<body>`.
+   */
+  document?: Document;
+  /**
    * The menu's direction. By default it is the direction of the element the menu was opened from
    * (the event's target); a workspace's `showContextMenu` passes its own direction for a menu
    * opened without an event. The menu is portaled to `<body>`, so it can't inherit either.
@@ -73,6 +83,16 @@ export interface ShowContextMenuOptions {
    * the menu: the same view every time, whatever the user did before.
    */
   initialFocus?: 'menu' | 'first-item';
+}
+
+/**
+ * The document a menu opens in (7.13.0): the caller's `document` while its window is open, else
+ * the event's target's, else the one the user is in (a pop-out with focus), else the page's.
+ */
+function menuDocument({ event, document: given }: Pick<ShowContextMenuOptions, 'event' | 'document'>): Document {
+  if (given && isRegistered(given)) return given;
+  if (isNode(event?.target)) return docOf(event.target);
+  return focusedDocument() ?? docOf(null);
 }
 
 export interface ContextMenuHandle {
@@ -340,10 +360,9 @@ export const ContextMenu: React.ForwardRefExoticComponent<ContextMenuProps & Rea
     }, [onHide, onOpenChange]);
 
     useImperativeHandle(ref, () => ({
-      show({ event, x, y, items, dir, initialFocus }) {
+      show({ event, x, y, items, dir, initialFocus, document: given }) {
         const coords = event ? getCoords(event) : { x: x ?? 0, y: y ?? 0 };
-        // The document the menu is opened from: its event's target's, else the main one.
-        const doc = docOf(isNode(event?.target) ? event.target : null);
+        const doc = menuDocument({ event, document: given });
         const focused = doc.activeElement;
         openerRef.current = isHTMLElement(focused) && focused !== doc.body ? focused : null;
         itemRefs.current.clear();
@@ -670,7 +689,8 @@ export const ContextMenuProvider: React.FC<{
   const menuRef = useRef<ContextMenuHandle>(null);
   const [isOpen, setIsOpen] = React.useState(false);
   const show = React.useCallback((opts: ShowContextMenuOptions) => {
-    menuRef.current?.show(opts);
+    // The document chosen here, so an adapter gets it too (7.13.0).
+    menuRef.current?.show({ ...opts, document: menuDocument(opts) });
   }, []);
   return (
     <ContextMenuContext.Provider value={{ show, isOpen }}>
@@ -688,7 +708,14 @@ export const ContextMenuProvider: React.FC<{
 export function useShowContextMenu(): (options: ShowContextMenuOptions) => void {
   const ctx = React.useContext(ContextMenuContext);
   if (!ctx) throw new Error('useContextMenu must be used within <DockableDesktopProvider> or <RddContextMenu>');
-  return ctx.show;
+  // The window of the panel this is called in (7.13.0), read when the menu is shown: a callback
+  // kept for the panel's whole life (a map's context-menu hook) follows it out and back.
+  const here = useLatestRef(useContext(PanelWindowContext));
+  const { show } = ctx;
+  return React.useCallback((opts: ShowContextMenuOptions) => {
+    const panelDocument = opts.event || opts.document ? undefined : here.current?.document;
+    show(panelDocument ? { ...opts, document: panelDocument } : opts);
+  }, [show, here]);
 }
 
 // Exported for the WindowManager.tsx bridge only — not re-exported from src/index.ts
